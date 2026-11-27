@@ -1,0 +1,29 @@
+# Rust build output
+target/
+**/*.rs.bk
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local secrets and environment
+.env
+.env.*
+*.pem
+*.key
+
+# Simulation output
+*.vtk
+*.vti
+*.vtu
+*.h5
+*.hdf5
+runs/
+output/
+
+# Local tooling
+.claude/settings.local.json

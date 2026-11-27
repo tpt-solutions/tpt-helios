@@ -1,0 +1,187 @@
+Design Specification: tpt-helios
+Version: 0.4.0
+Status: Draft
+Maintainer: TPT Solutions
+License: MIT / Apache-2.0 (Dual)
+1. Executive Summary
+tpt-helios is a high-fidelity, multiphysics "digital twin" simulation engine for High-Energy Laser (HEL) systems. It is designed to model the complete lifecycle of a directed energy weapon: from electrical pumping and thermal management in the gain medium, through atmospheric/vacuum beam propagation, to the non-linear laser-matter interaction (ablation and plasma formation) at the target.
+Built entirely in pure Rust, tpt-helios leverages the existing tpt-* scientific substrate to provide zero-copy, highly performant, and mathematically rigorous simulations without relying on legacy C++/Fortran monoliths.
+tpt-helios operates in two distinct physics modes — Earth (atmospheric propagation with thermal blooming, turbulence, and convective cooling) and Space (vacuum propagation with pure diffraction and radiative cooling) — selectable at compile time or runtime. All physical constraints (power, range, thermal limits) are expressed as hard, validated parameters.
+Optionally, tpt-helios exposes its simulation engine through a Model Context Protocol (MCP) server and a REST/WebSocket API, enabling AI agents (via tpt-eve, tpt-anima, or external LLM clients) to autonomously drive simulations, explore parameter spaces, and generate diagnostic reports.
+2. Design Philosophy & Constraints
+2.1 Dependency Policy
+Allowed: MIT, BSD (2/3-Clause), and dual-licensed (MIT/Apache-2.0) crates.
+Strictly Prohibited: Apache-2.0 only crates, GPL, AGPL, LGPL, or any copyleft licenses.
+Enforcement: The CI pipeline will utilize cargo-deny with a strict allow list. Any transitive dependency introducing a banned license will fail the build immediately.
+FFI Boundary: If external C-libraries are required for niche hardware acceleration, they must be isolated behind a pure-Rust, MIT-licensed FFI bridge crate (e.g., tpt-helios-sys).
+2.2 Architectural Principles
+Zero-Copy Data Flow: Simulation grids and state vectors utilize contiguous memory layouts, passing slices rather than cloning data across module boundaries.
+Decoupled Solvers: Physics domains (optics, thermal, structural) are solved independently per time-step and coupled only at the boundary interfaces.
+Deterministic Execution: Given the same seed and initial conditions, the simulation must yield bitwise-identical results across runs.
+Hard Parameter Enforcement: All physical constraints (power, range, thermal limits) are expressed as validated, non-negotiable parameters. Invalid configurations are rejected at initialization.
+Feature-Gated Extensions: Optional capabilities (AI/MCP, REST API, Earth/Space modes) are isolated behind Cargo feature flags so the core simulation engine has zero external dependencies for users who do not need them.
+3. Environment Modes
+tpt-helios operates in two distinct physics modes, selectable at compile time or runtime:
+3.1 Earth Mode (features = ["earth"])
+Thermal Blooming: Beam heats ambient air → refractive index drops → negative lens effect → beam defocuses
+Atmospheric Turbulence: Kolmogorov phase screens simulate index-of-refraction fluctuations from temperature gradients and wind shear
+Absorption & Scattering: Humidity, dust, rain, and fog attenuate the beam (Beer-Lambert law)
+Convective Cooling: Air or liquid coolant loops remove waste heat from the gain medium
+Gravity: Affects coolant flow dynamics
+3.2 Space Mode (features = ["space"])
+No Thermal Blooming: Vacuum has no medium to heat
+No Atmospheric Turbulence: Pure diffraction-limited propagation
+No Absorption/Scattering: Beam maintains intensity over vast distances (until it hits something)
+Radiative Cooling Only: Waste heat must be radiated away via massive radiator panels (no convective cooling)
+No Gravity Effects: Coolant loops rely on pumps, not gravity
+3.3 Environment Implementation
+// In tpt-helios-core
+pub enum Environment {
+    Earth(AtmosphericModel),
+    Space(VacuumModel),
+}
+
+// Physics modules are conditionally compiled
+#[cfg(feature = "earth")]
+pub mod atmospheric { /* thermal blooming, turbulence, absorption */ }
+
+#[cfg(feature = "space")]
+pub mod vacuum { /* pure diffraction, radiative cooling */ }
+4. Hard Parameter Configuration
+All physical constraints are expressed as validated parameters in a LaserSystemConfig struct. Invalid configurations are rejected at initialization.
+pub struct LaserSystemConfig {
+    // Laser parameters
+    pub output_power_watts: f64,           // e.g., 300_000 W (300 kW)
+    pub wavelength_nm: f64,                // e.g., 1064 nm (Nd:YAG)
+    pub beam_quality_m2: f64,              // e.g., 1.2 (near-diffraction-limited)
+    pub aperture_diameter_m: f64,          // e.g., 0.5 m
+    
+    // Thermal constraints
+    pub max_gain_medium_temp_c: f64,       // e.g., 150°C
+    pub cooling_capacity_watts: f64,       // e.g., 500_000 W (for 30% efficient laser)
+    pub radiator_area_m2: f64,             // Space mode only
+    
+    // Engagement parameters
+    pub target_distance_m: f64,            // e.g., 5000 m (5 km)
+    pub target_velocity_mps: Vector3<f64>, // e.g., [300, 0, 0] m/s (Mach 1)
+    pub target_material: MaterialId,       // e.g., MaterialId::TitaniumAlloy
+    
+    // Platform constraints
+    pub power_budget_watts: f64,           // Total available electrical power
+    pub mass_kg: f64,                      // System mass (affects radiator sizing in space)
+}
+5. Architecture & Module Breakdown
+The repository is structured as a Cargo workspace containing the following core crates, all adhering to the tpt-helios- namespace:
+5.1 Core Simulation Crates
+tpt-helios-core
+The foundational substrate. Defines shared traits, error handling, simulation clocks, spatial grid data structures, the Environment enum, LaserSystemConfig, and the master execution loop.
+tpt-helios-optics
+The beam propagation engine. Solves the paraxial wave equation and non-linear Schrödinger equation. Models Gaussian beam dynamics, diffraction, atmospheric turbulence (Kolmogorov phase screens, Earth mode only), and Split-Step Fourier propagation. Handles dynamic beam waist manipulation (simulating tunable lenses/deformable mirrors).
+tpt-helios-thermal
+The heat transfer and fluid dynamics engine. Simulates waste heat generation in the gain medium, convective cooling loops (Earth mode) or radiative cooling (Space mode), and "thermal blooming" (Earth mode only).
+tpt-helios-ablation
+The laser-matter interaction engine. Calculates non-linear phase changes (solid → liquid → gas → plasma). Models plasma shielding and calculates the momentum transfer (ablation pressure) exerted on the target.
+tpt-helios-fem
+The structural integrity engine. Calculates the mechanical stress, thermal expansion, and potential resonance of the laser's own optical mounts and deformable mirrors under extreme thermal gradients.
+5.2 Optional Integration Crates (Feature-Gated)
+tpt-helios-mcp (enabled via features = ["mcp"])
+The Model Context Protocol server. Exposes tools, resources, and prompts for AI agents:
+Tools: helios_run_simulation, helios_get_thermal_profile, helios_get_beam_waist, helios_optimize_parameters, helios_check_structural_integrity
+Resources: helios://materials/{name}, helios://runs/{id}/telemetry
+Prompts: helios_diagnose_failure, helios_suggest_coolant_design
+tpt-helios-api (enabled via features = ["api"])
+A lightweight REST/WebSocket server for non-MCP clients. Uses only MIT-licensed crates (e.g., axum).
+6. The Simulation Execution Pipeline
+For a given time-step Δt:
+State Initialization / Update: Read the current state of the gain medium, ambient environment, and target.
+Thermal Solve (tpt-helios-thermal): Calculate heat generation and cooling (convective for Earth, radiative for Space). Update temperature grid.
+Optical Property Update: Map temperature grid to refractive index grid (crucial for thermal blooming in Earth mode).
+Beam Propagation (tpt-helios-optics): Advance the electromagnetic field forward by Δz using Split-Step Fourier methods, applying atmospheric turbulence (Earth) or pure diffraction (Space).
+Target Interaction (tpt-helios-ablation): At the target plane, calculate absorbed energy density. Update target's phase state.
+Structural Check (tpt-helios-fem): Evaluate thermal stress on internal optics. Flag catastrophic optical damage if limits exceeded.
+Telemetry & Output: Record state vectors for post-processing, visualization, and (if enabled) streaming via MCP or the REST API.
+7. Integration with the TPT Substrate
+tpt-helios Module
+Relies on Substrate Crate
+Specific Use Case
+tpt-helios-optics
+tpt-optics, tpt-math
+FFTs for Split-Step propagation, Gaussian beam math.
+tpt-helios-thermal
+tpt-thermodynamics, tpt-fluids
+Navier-Stokes for coolant, heat diffusion for gain medium.
+tpt-helios-ablation
+tpt-materials, tpt-chemistry
+Specific heat, latent heat of vaporization, plasma opacity.
+tpt-helios-fem
+tpt-fem, tpt-materials
+Young's modulus, thermal expansion coefficients, stress tensors.
+tpt-helios-mcp
+tpt-math (for parameter sweeps)
+AI-driven optimization and diagnostic tooling.
+tpt-helios-api
+(none beyond axum)
+HTTP/WebSocket transport layer.
+8. Comprehensive Implementation Roadmap
+Phase 1: Foundations, Configuration & Vacuum Optics (Weeks 1-8)
+Milestone 1.0: Environment & Configuration Infrastructure (Week 1)
+Implement Environment enum and LaserSystemConfig struct.
+Add compile-time feature flags for earth and space modes.
+Implement configuration validation (reject invalid configs at init).
+Milestone 1.1: The Grid & Core Types (Week 2-3)
+Implement the 3D spatial grid structures and master clock in tpt-helios-core.
+Define the zero-copy state-vector traits.
+Milestone 1.2: Vacuum Beam Propagation (Week 4-5)
+Implement the Split-Step Fourier propagator in tpt-helios-optics using tpt-math.
+Validation: Verify vacuum diffraction patterns match analytical Airy disk calculations.
+Milestone 1.3: Static Thermal Lensing (Week 6-7)
+Integrate a basic heat diffusion solver in tpt-helios-thermal.
+Validation: Map a parabolic temperature profile to a refractive index profile and prove the beam focuses tighter (thermal lensing).
+Milestone 1.4: Dynamic Beam Waist (Week 8)
+Implement the mathematical model for a simulated "tunable lens" at the aperture.
+Validation: Dynamically shift the focal point of the beam from 1km to 5km by altering the input phase profile.
+Phase 2: Earth vs Space Physics Divergence (Weeks 9-16)
+Milestone 2.0: Environment-Specific Physics (Week 9)
+Implement tpt-helios-atmospheric module (thermal blooming, turbulence, absorption) for Earth mode.
+Implement tpt-helios-vacuum module (pure diffraction, radiative cooling) for Space mode.
+Validation: Run identical laser configs in both modes; verify Earth mode shows beam defocusing and space mode maintains perfect focus.
+Milestone 2.1: Atmospheric Turbulence Modeling (Week 10-11)
+Implement Kolmogorov phase screens in tpt-helios-optics for Earth mode.
+Milestone 2.2: Convective vs Radiative Cooling (Week 12-14)
+Couple tpt-helios-thermal with tpt-fluids for Earth-mode coolant loops.
+Implement radiative cooling model for Space mode.
+Milestone 2.3: Thermal Blooming (Week 15-16)
+Implement the two-way coupling for Earth mode: beam heats air → air lowers refractive index → beam defocuses.
+Phase 3: Laser-Matter Interaction & Ablation (Weeks 17-24)
+Milestone 3.1: Surface Heating & Phase Changes (Week 17-19)
+Couple tpt-helios-ablation with tpt-materials to track temperature rise and phase transitions.
+Milestone 3.2: Plasma Shielding & Opacity (Week 20-22)
+Implement plasma plume modeling.
+Milestone 3.3: Ablation Momentum Transfer (Week 23-24)
+Calculate the physical "kick" (momentum transfer) exerted on the target.
+Phase 4: Structural Integrity & Full Integration (Weeks 25-32)
+Milestone 4.1: Optical Mount Stress & Deformation (Week 25-27)
+Couple thermal loads to structural FEM in tpt-helios-fem.
+Milestone 4.2: Closed-Loop Multiphysics Engine (Week 28-30)
+Finalize the master execution loop in tpt-helios-core.
+Milestone 4.3: Telemetry, Export & Validation (Week 31-32)
+Implement high-performance VTK/HDF5 data export. Run full-system simulations and validate against published empirical baselines.
+Phase 5: AI Integration & External Interfaces (Weeks 33-40)
+Milestone 5.1: MCP Server Foundation (Week 33-35)
+Scaffold tpt-helios-mcp crate with a strictly MIT-licensed MCP server implementation.
+Expose basic tools.
+Validation: Drive a simulation end-to-end from a Claude MCP client.
+Milestone 5.2: Advanced AI Tools & Prompts (Week 36-38)
+Implement helios_optimize_parameters and diagnostic prompts.
+Validation: An autonomous agent discovers a novel coolant geometry that reduces peak gain-medium temperature by >5%.
+Milestone 5.3: REST/WebSocket API (Week 39-40)
+Scaffold tpt-helios-api crate with axum (MIT-licensed).
+Validation: Drive a full simulation end-to-end from a Python script via the REST API.
+9. Feature Flag Configuration
+[features]
+default = ["earth"]
+earth = []
+space = []
+mcp = ["dep:tpt-helios-mcp"]
+api = ["dep:tpt-helios-api"]
+full = ["earth", "space", "mcp", "api"]
