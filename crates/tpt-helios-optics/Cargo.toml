@@ -1,0 +1,24 @@
+[package]
+name = "tpt-helios-optics"
+description = "Beam propagation engine for tpt-helios (Gaussian beams, angular-spectrum / split-step propagation)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish = false
+
+# Phase 1 development builds use `space` (todo.md, decisions).
+[features]
+default = ["space"]
+earth = ["tpt-helios-core/earth"]
+space = ["tpt-helios-core/space"]
+
+[dependencies]
+tpt-helios-core = { path = "../tpt-helios-core", default-features = false }
+# FFT from the substrate. Pinned to the same commit as tpt-helios-core.
+tpt-math = { git = "https://github.com/tpt-solutions/tpt-math", rev = "28708b7c04c19ba990ad76e9a0dad9a4975cb562", features = ["signal"] }
+
+[lints]
+workspace = true

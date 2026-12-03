@@ -1,0 +1,35 @@
+# cargo-deny configuration. Run with: cargo deny check
+#
+# Policy (spec section 2.1):
+#   Allowed:  MIT, BSD-2-Clause, BSD-3-Clause, and dual MIT/Apache-2.0 crates.
+#   Banned:   Apache-2.0-only crates, GPL, AGPL, LGPL, and any other copyleft.
+#
+# Apache-2.0 is deliberately NOT in the allow list. A crate licensed
+# "MIT OR Apache-2.0" passes because its MIT option is allowed. A crate that is
+# Apache-2.0 only fails.
+
+[graph]
+all-features = true
+
+[licenses]
+allow = [
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace crates are path dependencies and carry no version requirement.
+allow-wildcard-paths = true
+deny = [
+    { name = "openssl", reason = "Use rustls-based crates instead" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = ["https://github.com/tpt-solutions/tpt-math"]

@@ -1,0 +1,33 @@
+[package]
+name = "tpt-helios"
+description = "High-fidelity multiphysics digital twin for high-energy laser systems (facade crate)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish = false
+
+# Feature table from spec section 9.
+[features]
+default = ["earth"]
+earth = ["tpt-helios-core/earth", "tpt-helios-optics/earth", "tpt-helios-thermal/earth", "tpt-helios-ablation/earth", "tpt-helios-fem/earth"]
+space = ["tpt-helios-core/space", "tpt-helios-optics/space", "tpt-helios-thermal/space", "tpt-helios-ablation/space"]
+mcp = ["dep:tpt-helios-mcp"]
+api = ["dep:tpt-helios-api"]
+full = ["earth", "space", "mcp", "api"]
+
+[dependencies]
+tpt-helios-core = { path = "../tpt-helios-core", default-features = false }
+tpt-helios-optics = { path = "../tpt-helios-optics", default-features = false }
+tpt-helios-thermal = { path = "../tpt-helios-thermal", default-features = false }
+tpt-helios-ablation = { path = "../tpt-helios-ablation", default-features = false }
+tpt-helios-fem = { path = "../tpt-helios-fem", default-features = false }
+tpt-helios-mcp = { path = "../tpt-helios-mcp", optional = true }
+tpt-helios-api = { path = "../tpt-helios-api", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true

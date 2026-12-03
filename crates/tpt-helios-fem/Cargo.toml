@@ -1,0 +1,16 @@
+[package]
+name = "tpt-helios-fem"
+description = "Structural integrity engine for tpt-helios (optical mount stress, expansion, resonance)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish = false
+
+[dependencies]
+tpt-helios-core = { path = "../tpt-helios-core", default-features = false, features = ["earth"] }
+
+[lints]
+workspace = true

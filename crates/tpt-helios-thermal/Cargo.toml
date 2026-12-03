@@ -1,0 +1,24 @@
+[package]
+name = "tpt-helios-thermal"
+description = "Heat transfer and fluid engine for tpt-helios (gain-medium heating, cooling, thermal lensing)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish = false
+
+[features]
+default = ["space"]
+earth = ["tpt-helios-core/earth"]
+space = ["tpt-helios-core/space"]
+
+[dependencies]
+tpt-helios-core = { path = "../tpt-helios-core", default-features = false }
+
+[dev-dependencies]
+tpt-helios-optics = { path = "../tpt-helios-optics" }
+
+[lints]
+workspace = true

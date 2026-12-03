@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tpt-helios",
+    "crates/tpt-helios-core",
+    "crates/tpt-helios-optics",
+    "crates/tpt-helios-thermal",
+    "crates/tpt-helios-ablation",
+    "crates/tpt-helios-fem",
+    "crates/tpt-helios-mcp",
+    "crates/tpt-helios-api",
+    "crates/tpt-helios-sys",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+authors = ["TPT Solutions"]
+repository = "https://github.com/tpt-solutions/tpt-helios"
+readme = "README.md"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

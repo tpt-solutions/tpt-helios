@@ -1,0 +1,21 @@
+[package]
+name = "tpt-helios-ablation"
+description = "Laser-matter interaction engine for tpt-helios (heating, phase change, plasma, ablation pressure)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish = false
+
+[features]
+default = ["space"]
+earth = ["tpt-helios-core/earth"]
+space = ["tpt-helios-core/space"]
+
+[dependencies]
+tpt-helios-core = { path = "../tpt-helios-core", default-features = false }
+
+[lints]
+workspace = true

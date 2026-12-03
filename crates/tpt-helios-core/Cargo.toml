@@ -1,0 +1,24 @@
+[package]
+name = "tpt-helios-core"
+description = "Core types for tpt-helios: environment, configuration, grid, clock, RNG."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish = false
+
+[features]
+default = ["earth"]
+earth = []
+space = []
+full = ["earth", "space"]
+
+# Substrate facade, pulled from GitHub and not rebuilt. Pinned to a commit so
+# the deterministic results do not move with upstream changes.
+[dependencies]
+tpt-math = { git = "https://github.com/tpt-solutions/tpt-math", rev = "28708b7c04c19ba990ad76e9a0dad9a4975cb562", features = ["linalg-fixed"] }
+
+[lints]
+workspace = true
